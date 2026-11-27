@@ -467,6 +467,15 @@ const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g
 const p2=n=>String(n).padStart(2,"0");
 const LK="shiftplanner.v1";
 let S={ts:0,m:{}},cur=2,sel=1,ref=null,tm=null;
+/* ===== Виброотклик: Android — navigator.vibrate, iPhone (iOS 17.4+) — тактильный «тик» скрытого input[switch] ===== */
+const HAPK="shiftplanner.haptic",isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),
+hapOk=()=>typeof navigator.vibrate==="function"||isIOS;
+let hapOn=(()=>{try{return localStorage.getItem(HAPK)!=="0"}catch(e){return true}})(),hapL=null;
+function iosTick(){try{if(!hapL){hapL=document.createElement("label");hapL.setAttribute("aria-hidden","true");hapL.style.cssText="position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none";
+const i=document.createElement("input");i.type="checkbox";i.setAttribute("switch","");hapL.appendChild(i);document.body.appendChild(hapL)}hapL.click()}catch(e){}}
+// k: "t" — лёгкий тик, "m" — средний (смена месяца), "s" — двойной (копия сохранена / восстановлена)
+function hap(k){if(!hapOn)return;try{if(typeof navigator.vibrate==="function"){navigator.vibrate(k==="s"?[14,60,14]:k==="m"?18:10);return}
+if(isIOS){iosTick();if(k==="s")setTimeout(iosTick,90)}}catch(e){}}
 function mig(s){let ch=false;if(!s.v3){for(const k in s.m){const dd=(s.m[k]&&s.m[k].d)||{};for(const d in dd){const o=dd[d];if(o&&!o.s&&o.h)o.h=""}}s.v3=1;ch=true}if(!s.v4){for(const k in s.m){const dd=(s.m[k]&&s.m[k].d)||{};for(const d in dd){const o=dd[d];if(o&&o.r>3)o.r=3}}s.v4=1;ch=true}if(s.v2)return ch;for(const k in s.m){const p=k.split("-").map(Number),st=s.m[k]&&s.m[k].set;if(st&&p[0]*100+p[1]>=202611){st.rw=30;st.re=40;ch=true}}s.v2=1;return ch}
 try{const j=JSON.parse(localStorage.getItem(LK));if(j&&j.m)S=j}catch(e){}
 if(mig(S)&&hasData(S)){S.ts=Date.now();try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
@@ -562,12 +571,13 @@ let a=n2(wage),w="оплата за часы";if(prem){a+=t(prem);w+=" + пре�
 return `<div class="tot s"><span>ВСЕГО ЗАРАБОТАНО</span><span>${money(tot)}</span></div>`+row("Месяцев с данными",n)+row("Среднее за месяц",money(tot/n))+row("Количество часов",hh(H))+row("Поездки (будни / выходные)",rnW+" / "+rnE)+row("Оплата за часы",money(wage))+row("Оплата за довоз",money(rp))+row("Смен D / N",D+" / "+N)+row("Премии",money(prem))+row("Потрачено на жильё",money(rent))+`<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bd);font-size:13px"><div>${a} = ${n2(tot)}</div><div style="margin-top:6px;color:var(--mut)">${w}</div></div>`+recHTML()}
 function bkRender(msg,pending){$("#bk").innerHTML=bkPill()+`<button class="lbtn" data-a="bksave">Сохранить копию</button><label class="lbtn">Восстановить из файла<input type="file" id="bkf" accept=".json,application/json" hidden></label>${pending?`<button class="lbtn bad" data-a="bkok">Заменить данные</button><button class="lbtn" data-a="bkno">Отмена</button>`:""}${msg?`<div class="ft in">${msg}</div>`:""}`}
 async function bkSave(){const data=JSON.stringify(S),d=new Date(),fn="grafik-smen-"+d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+".json";let dl=null;try{dl=window.claude?await claude.use("downloads"):null}catch(e){}
-if(dl){try{await dl.save({filename:fn,data});lbSet(Date.now());bkRender("Копия сохранена");envFx(false);return}catch(e){if(e&&e.code==="declined"){bkRender("Сохранение отменено");return}}}
-try{const b=new Blob([data],{type:"application/json"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);lbSet(Date.now());bkRender("Копия сохранена");envFx(false);return}catch(e){}
+if(dl){try{await dl.save({filename:fn,data});lbSet(Date.now());bkRender("Копия сохранена");hap("s");envFx(false);return}catch(e){if(e&&e.code==="declined"){bkRender("Сохранение отменено");return}}}
+try{const b=new Blob([data],{type:"application/json"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);lbSet(Date.now());bkRender("Копия сохранена");hap("s");envFx(false);return}catch(e){}
 try{await navigator.clipboard.writeText(data);bkRender("Не удалось сохранить файл, поэтому копия скопирована в буфер обмена. Вставьте её в заметки или сообщение себе.")}catch(e){bkRender("Не удалось сохранить файл. Скопируйте текст копии вручную:<textarea readonly style=\"width:100%;height:90px;margin-top:6px\">"+esc(data)+"</textarea>")}}
 function bkRead(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j||typeof j.m!=="object"||j.m===null||!Object.values(j.m).every(x=>x&&x.set&&x.d))throw 0;bkPend=j;bkRender("Файл прочитан, месяцев: "+Object.keys(j.m).length+". Текущие данные на устройстве и в аккаунте будут заменены.",true)}catch(e){bkPend=null;bkRender("Не удалось прочитать файл: это не копия графика смен.")}};r.onerror=()=>bkRender("Не удалось прочитать файл.");r.readAsText(file)}
-function bkApply(){if(!bkPend)return;const r0=(document.querySelector('[data-a="bkok"]')||document.body).getBoundingClientRect();S=bkPend;bkPend=null;mig(S);S.ts=Date.now();try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}push();all();lbSet(S.ts);bkRender("Данные восстановлены");envFx(true,r0)}
-document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.sw){const m=M();m.set[t.dataset.sw]=t.checked?"да":"нет";save();renderSum();info();return}});
+function bkApply(){if(!bkPend)return;const r0=(document.querySelector('[data-a="bkok"]')||document.body).getBoundingClientRect();S=bkPend;bkPend=null;mig(S);S.ts=Date.now();try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}push();all();lbSet(S.ts);bkRender("Данные восстановлены");hap("s");envFx(true,r0)}
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.hp!==undefined){hapOn=t.checked;try{localStorage.setItem(HAPK,hapOn?"1":"0")}catch(err){}hap("t");return}
+if(t.dataset&&t.dataset.sw){const m=M();m.set[t.dataset.sw]=t.checked?"да":"нет";hap("t");save();renderSum();info();return}});
 document.addEventListener("change",e=>{if(e.target.id==="bkf"){const f=e.target.files&&e.target.files[0];if(f)bkRead(f);e.target.value=""}});
 function renderSet(){renderSet0()}
 function renderSet0(){const m=M();let h="",open=false;
@@ -578,6 +588,7 @@ h+=t?`<label class="li"><span class="lbl"><span>${zl(l)}</span></span><span clas
 if(open)h+="</div>";
 const dn=cmsg&&cmsg.i===cur;
 h+=`<div class="card grp" style="margin-top:18px"><button class="lbtn${dn?" done":""}" data-a="carry">${dn?"✓ ":""}Применить к следующим</button></div><div class="ft">Все настройки этого месяца, кроме премии, перенесутся на все следующие месяцы.${dn?" "+(cmsg.n?"Применено, обновлено месяцев: "+cmsg.n+". ":"Применено. ")+"Новые месяцы тоже получат эти настройки.":""}</div>`;
+h+=`<div class="gh hp">Интерфейс</div><div class="card grp hp"><label class="li"><span class="lbl"><span>Виброотклик</span></span><span class="sw"><input type="checkbox" data-hp${hapOn?" checked":""}><i></i></span></label></div><div class="ft hp">Лёгкая вибрация при нажатиях и свайпах. Работает на Android, а на iPhone — с iOS 17.4 в Safari; в некоторых приложениях может быть недоступна.${hapOk()?"":" На этом устройстве вибрация недоступна."}</div>`;
 $("#set").innerHTML=h}
 const RM=matchMedia("(prefers-reduced-motion:reduce)").matches,GH={ds:"Смены",stu:"Ставки",rw:"Довоз",rent:"Вычеты и премия"};
 const isFut=(y,m,d)=>{const n=new Date();return new Date(y,m-1,d)>new Date(n.getFullYear(),n.getMonth(),n.getDate())};
@@ -613,7 +624,7 @@ function bkPill(){const[c,t]=bkSt();return `<div id="bks" class="bks ${c}"><i></
 function bkUpd(){const[c,t]=bkSt(),e=$("#bks");if(e){e.className="bks "+c;e.lastChild.textContent=t}const b=$("#dots").children[2];if(b){b.classList.toggle("bw",c==="w");b.classList.toggle("br",c==="r")}}
 function carry(){const m=M(),s={...m.set};delete s.prem;S.tpl={i:cur,set:s};let n=0;for(const k in S.m){const p=k.split("-").map(Number),mm=S.m[k];if(mm&&mm.set&&MI(p[0],p[1])>cur){Object.assign(mm.set,s);n++}}save();cmsg={i:cur,n};renderSet();renderSum()}
 function all(){renderHead();renderCal();renderEd();renderSum();renderSet()}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-a]");if(!t)return;const a=t.dataset.a,m=M();
+document.addEventListener("click",e=>{const t=e.target.closest("[data-a]");if(!t)return;const a=t.dataset.a,m=M();if(!(a==="day"&&qm&&Date.now()-pntT<300))hap("t");
 if(a==="today"){const n=new Date();cur=MI(n.getFullYear(),n.getMonth()+1);sel=n.getDate();all();return}
 if(a==="pm"||a==="nm"){cur+=a==="nm"?1:-1;sel=1;all();return}
 if(a==="st"){sumTab=+t.dataset.v;renderSum();return}
@@ -667,7 +678,7 @@ if(lk!=="v")return;dy=my;const up=dy<0,D=has(up?1:-1)?(up?P.a1-P.a0:P.a0-P.am)*P
 if(D<=0){setS(dy*.25,0);return}const a=Math.min(Math.abs(dy),D);setS(up?-a:a,a/D)},{passive:true});
 function endS(cancel){if(lk!=="v"){lk=null;return}lk=null;const up=dy<0,dir=up?1:-1,D=has(dir)?(up?P.a1-P.a0:P.a0-P.am)*P.pitch:0,dt=Math.max(1,Date.now()-t0),
 go=!cancel&&D>0&&(Math.abs(dy)>D*.35||(Math.abs(dy)/dt>.4&&Math.abs(dy)>30));busy=true;st.classList.add("anim");
-if(go)setS(up?-D:D,1);else setS(0,0);
+if(go){hap("m");setS(up?-D:D,1)}else setS(0,0);
 setTimeout(()=>{if(go){cur+=dir;sel=1;all()}closeS();busy=false},280)}
 vp.addEventListener("touchend",()=>endS(false));vp.addEventListener("touchcancel",()=>endS(true));
 })();
@@ -677,7 +688,7 @@ vp.addEventListener("touchend",()=>endS(false));vp.addEventListener("touchcancel
 (function(){const vp=$("#vp");let g=null;
 const cellAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest?el.closest('#cc .c[data-a="day"]'):null};
 function upd(c,d,o){c.className="c "+(o.s||"")+(o.s&&isFut(Y(),MO(),d)?" fut":"")+(d===sel?" sel":"")+(isCurMonth()&&d===new Date().getDate()?" today":"")+crewCls(Y(),MO(),d);c.innerHTML="<b>"+d+"</b>"+cellIn(o)}
-function paint(c){const d=+c.dataset.d;if(g.seen.has(d))return;g.seen.add(d);const m=M(),o=m.d[d]||(m.d[d]={});
+function paint(c){const d=+c.dataset.d;if(g.seen.has(d))return;g.seen.add(d);hap("t");const m=M(),o=m.d[d]||(m.d[d]={});
 if(qv==="R")o.r=g.rv;else if(qv===""){o.s="";o.h="";o.r=0}else o.s=qv;
 g.last=d;upd(c,d,o)}
 vp.addEventListener("touchstart",e=>{g=null;if(!qm||e.touches.length!==1)return;const t=e.touches[0],c=cellAt(t.clientX,t.clientY);
@@ -699,7 +710,7 @@ const bad=t=>{for(let n=t;n&&n!==document.body;n=n.parentElement){if(/^(INPUT|SE
 document.addEventListener("touchstart",e=>{ok=false;if(e.touches.length!==1||qm||ce||typeof fx!=="undefined"&&fx)return;const t=e.touches[0];if(t.clientX<24||t.clientX>innerWidth-24||bad(e.target))return;sx=t.clientX;sy=t.clientY;st=Date.now();ok=true},{passive:true});
 document.addEventListener("touchend",e=>{if(!ok)return;ok=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
 if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5||Date.now()-st>700)return;
-const dir=dx<0?1:-1,n=pg+dir;if(n<0||n>3)return;setPg(n);
+const dir=dx<0?1:-1,n=pg+dir;if(n<0||n>3)return;setPg(n);hap("t");
 try{$("#pg").animate([{transform:"translateX("+dir*28+"px)",opacity:0},{transform:"none",opacity:1}],{duration:200,easing:"ease-out"})}catch(_){}},{passive:true});
 })();
 
@@ -747,7 +758,7 @@ for(const id of cands.slice(0,6)){try{const j=await syFetch(id),sc=hasData(j)?(+
 if(!gid){const c=await gh("POST","/gists",{description:"График смен — синхронизация",public:false,files:{[SF]:{content:JSON.stringify(S)}}});gid=c.id}
 SY={t:tok,g:gid};sySave();syMsg=null;syRender();await syncNow()}
 catch(e){SY={};syMsg=e&&e.status===401?["r","Токен не подошёл"]:e&&e.status===403||e&&e.status===404?["r","У токена нет права gist"]:["w","Не удалось подключиться, проверьте сеть"];syRender()}}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-s]");if(!t)return;const a=t.dataset.s;
+document.addEventListener("click",e=>{const t=e.target.closest("[data-s]");if(!t)return;const a=t.dataset.s;hap("t");
 if(a==="conn"){const i=$("#syt");syConnect(i&&i.value);return}
 if(a==="now"){syMsg=["w","Синхронизирую…"];syRender();syncNow();return}
 if(a==="pull"){syConf=true;syRender();return}
